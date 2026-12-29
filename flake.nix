@@ -5,10 +5,9 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Blossom blob server: package + NixOS module (services.blossom-server).
-    blossom-server = {
-      url = "github:hzrd149/blossom-server/v6.5.0";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-    };
+    # Don't make its nixpkgs follow ours: its bundle hashes only match the Deno
+    # version in its own lock.
+    blossom-server.url = "github:hzrd149/blossom-server/v6.5.0";
   };
 
   outputs =
