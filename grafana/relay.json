@@ -2773,7 +2773,7 @@
       "type": "timeseries",
       "id": 59,
       "title": "Metered bytes by outcome",
-      "description": "read_gate_metered_bytes_total: bytes of the metered kinds that were paid for, withheld for want of credit (in dry run: sent, but would be withheld), or exempt (sent free to a key in a tier).",
+      "description": "read_gate_metered_bytes_total: bytes of the metered kinds that were paid for, withheld for want of credit (in dry run: sent, but would be withheld; not counting kinds stripped from a subscription, which strfry never sends), or exempt (sent free to a key in a tier).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

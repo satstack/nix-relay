@@ -153,6 +153,7 @@ func (c *conn) pay(ctx context.Context, args []json.RawMessage) {
 	c.mu.Unlock()
 	c.g.metrics.payment(result)
 	c.send(mustJSON([]any{"PAY-OK", map[string]int64{"allotment": cr.bought, "left": max(0, cr.available())}}))
+	c.restoreAll(ctx)
 }
 
 // ledger is the credit bought here, by token. In StateDir:

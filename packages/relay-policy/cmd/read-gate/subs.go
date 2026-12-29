@@ -37,8 +37,9 @@ func (c *conn) badSub(sub string) bool {
 // track remembers sub as its REQ goes on to strfry; false when it answered
 // the client itself, because maxSubs are waiting for strfry. One that has
 // been answered makes room: all that is lost with it is accounting (live
-// bytes in the metrics, shedding, the CLOSED when credit runs out). Metered
-// kinds are still withheld.
+// bytes in the metrics, shedding, the CLOSED when credit runs out) and
+// metered kinds stripped from it, which a payment then won't bring back.
+// Metered kinds are still withheld.
 func (c *conn) track(ctx context.Context, sub string) bool {
 	c.mu.Lock()
 	if _, known := c.subs[sub]; !known && len(c.subs) >= maxSubs {
@@ -68,7 +69,7 @@ func (c *conn) forget(sub string) {
 	delete(c.watch, sub)
 	delete(c.ended, sub)
 	delete(c.live, sub)
-	delete(c.metered, sub)
+	c.unmeter(sub)
 	delete(c.caughtUp, sub)
 	c.setPeek()
 }

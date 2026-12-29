@@ -118,7 +118,9 @@ The dry run overstates how many clients you would lose: many only AUTH once a re
 [Metering](ecash.md) explains why you might, and how to set it up.
 
 A subscription to nothing but metered kinds is closed, with one message per connection that says how to pay. One that
-asks for other kinds too stays open and gets those.
+asks for other kinds too stays open and gets those: strfry is asked for it without the metered kinds, so it doesn't spend
+time on events nobody will get. If the client pays or AUTHs as someone in a tier, read-gate asks again with them, for live
+events only. A subscription that names no kinds can't be narrowed like that, so its metered events are dropped one by one.
 
 ## Rolling it out
 
@@ -178,7 +180,9 @@ refusal counters count what would have been refused.
 | `read_gate_tor_auth_total` | result | answers to the challenge |
 | `read_gate_tor_refused_total` | class, scope | reads refused for want of AUTH |
 | **Metering** | | |
-| `read_gate_metered_bytes_total`, `read_gate_metered_events_total` | class, kind, phase, outcome | `paid`, `withheld`, or `exempt` (in a tier); `phase` is `stored` or `live` |
+| `read_gate_metered_bytes_total`, `read_gate_metered_events_total` | class, kind, phase, outcome | `paid`, `withheld`, or `exempt` (in a tier); `phase` is `stored` or `live`. Kinds stripped from a subscription aren't in `withheld`: strfry never sent them |
+| `read_gate_metered_stripped_total` | class | subscriptions passed on without the metered kinds they named |
+| `read_gate_metered_restored_total` | class | those given them back after a payment or AUTH |
 | `read_gate_metered_refused_total` | class, kind, at | subscriptions closed for want of credit |
 | `read_gate_metered_told_total` | | connections told how to pay |
 | `read_gate_metered_payments_total` | result | `ok`, `resumed`, or an [error code](ecash.md#protocol) |

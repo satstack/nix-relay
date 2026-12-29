@@ -34,6 +34,7 @@ services.nixRelay = {
 1. **Choose kinds** from your own numbers: `topk(10, sum by (kind) (rate(nostr_events_total[1d])))` shows the busiest. The
    defaults are WebRTC signalling, a music app's device sync, and an updater's heartbeats.
 2. **Run it dry first.** `read_gate_metered_bytes_total{outcome="withheld"}` is what charging would hold back.
+   Once you charge, it only counts what strfry still sent, so expect it to fall to almost nothing.
 3. **Turn relay-web on** no later than charging, since refusals link to its page.
 4. **Back up `/var/lib/private/read-gate`.** See below.
 5. **Pay a sat yourself**, with the example on `/metering`, and see it in `read_gate_metered_sats_total`.

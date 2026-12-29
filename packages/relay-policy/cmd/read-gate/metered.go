@@ -14,8 +14,9 @@ import (
 
 // Metered kinds are delivered only to keys in a tier and to connections with
 // prepaid credit (pay.go, docs/ecash.md). A REQ for nothing else is refused
-// before strfry sees it. One that could match other kinds too goes through,
-// and only its metered events are withheld.
+// before strfry sees it. One that could match other kinds too goes through
+// without the metered kinds it names (strip.go), and any metered event it
+// still gets is withheld.
 //
 // A connection is told how to pay once. After that a refusal is a bare
 // CLOSED, and a withheld event is silent: most clients can't pay, and
@@ -33,6 +34,7 @@ type meterMatch struct {
 	any   bool  // one of them could match a metered kind
 	only  bool  // and none could match any other
 	named []int // the metered kinds they name, in order
+	strip bool  // meterGate: the connection can't have them
 }
 
 // kind is the metered kind asked for, for metrics.
@@ -133,6 +135,10 @@ func frameKind(data []byte) (int, bool) {
 type meteredSub struct {
 	meterMatch
 	eose bool // past EOSE: what it gets now is live, not stored
+	// full: the REQ to restore the kinds stripped from it, nil for none;
+	// restoring: it was sent, and strfry has yet to answer it.
+	full      []byte
+	restoring bool
 }
 
 // meterGate refuses a REQ for nothing but metered kinds from a connection
@@ -144,7 +150,7 @@ func (c *conn) meterGate(ctx context.Context, sub string, filters []json.RawMess
 	}
 	m = matchMetered(filters, c.g.meterKinds)
 	c.mu.Lock()
-	free := c.tiered || c.left() > 0
+	free := c.free()
 	c.mu.Unlock()
 	if !m.any || free {
 		return m, false
@@ -158,20 +164,37 @@ func (c *conn) meterGate(ctx context.Context, sub string, filters []json.RawMess
 		c.closed(ctx, "CLOSED", sub, c.meteredReason())
 		return m, true
 	case len(m.named) > 0:
+		m.strip = true
 		c.meteredNotice()
 	}
 	return m, false
 }
 
 // meter notes a subscription that could get metered kinds, as its REQ goes
-// on to strfry.
-func (c *conn) meter(sub string, m meterMatch) {
+// on to strfry; true when it sent strfry a REQ without them itself.
+func (c *conn) meter(ctx context.Context, sub string, m meterMatch, filters []json.RawMessage) bool {
 	if !m.any {
-		return
+		return false
+	}
+	var narrow, full []byte
+	ok := false
+	if m.strip {
+		narrow, full, ok = stripMetered(sub, filters, c.g.meterKinds)
 	}
 	c.mu.Lock()
-	c.metered[sub] = meteredSub{meterMatch: m}
+	ok = ok && c.held+len(full) <= maxHeld
+	ms := meteredSub{meterMatch: m}
+	if ok {
+		ms.full = full
+		c.held += len(full)
+	}
+	c.metered[sub] = ms
 	c.mu.Unlock()
+	if ok {
+		c.g.metrics.meterStripped(*c.class.Load())
+		c.up.Write(ctx, websocket.MessageText, narrow) // if it fails, upstreamLoop ends too
+	}
+	return ok
 }
 
 // tell reports whether the connection is yet to be told how to pay, and
@@ -250,7 +273,7 @@ func (c *conn) meterEvent(ctx context.Context, sub string, kind, n int) (deliver
 	if end {
 		delete(c.watch, sub)
 		delete(c.live, sub)
-		delete(c.metered, sub)
+		c.unmeter(sub)
 		delete(c.caughtUp, sub)
 		c.ended[sub], c.subs[sub] = true, true
 		c.setPeek()

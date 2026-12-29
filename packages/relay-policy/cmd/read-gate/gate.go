@@ -131,6 +131,10 @@ type conn struct {
 	writeUp  *websocket.Conn
 	writeKey string
 
+	// upMu is held while a client's frame is looked at and passed on, and by
+	// restore. Taken before mu; upstreamLoop never waits for it.
+	upMu sync.Mutex
+
 	class atomic.Pointer[string] // "anonymous" until AUTH, then a tier name or "stranger"
 	mu    sync.Mutex
 	// slot is what the connection counts as under the connection cap;
@@ -173,7 +177,9 @@ type conn struct {
 	ended map[string]bool
 	live  map[string]liveSub
 	// metered: subscriptions that could get a metered kind.
+	// held: bytes of REQs in it to restore (strip.go).
 	metered map[string]meteredSub
+	held    int
 	// caughtUp: with Shed, subscriptions past EOSE, whose ephemeral events
 	// may be shed.
 	caughtUp map[string]bool
@@ -412,21 +418,28 @@ func (c *conn) clientLoop(ctx context.Context) {
 		if err != nil {
 			return
 		}
-		if typ == websocket.MessageText && c.inspect(ctx, data) {
-			continue // answered here
-		}
-		dst := c.up
-		if c.tor && typ == websocket.MessageText {
-			if verb, _ := head(data); verb == "EVENT" {
-				if w := c.writeConn(ctx); w != nil {
-					dst = w
-				}
-			}
-		}
-		if err := dst.Write(ctx, typ, data); err != nil {
+		if c.pass(ctx, typ, data) != nil {
 			return
 		}
 	}
+}
+
+// pass forwards one client frame, unless it is answered here.
+func (c *conn) pass(ctx context.Context, typ websocket.MessageType, data []byte) error {
+	c.upMu.Lock()
+	defer c.upMu.Unlock()
+	if typ == websocket.MessageText && c.inspect(ctx, data) {
+		return nil
+	}
+	dst := c.up
+	if c.tor && typ == websocket.MessageText {
+		if verb, _ := head(data); verb == "EVENT" {
+			if w := c.writeConn(ctx); w != nil {
+				dst = w
+			}
+		}
+	}
+	return dst.Write(ctx, typ, data)
 }
 
 // writeConn is the upstream for a Tor client's EVENTs once it has AUTHed
@@ -486,7 +499,7 @@ func torAddr(pubkey string) string {
 }
 
 // inspect looks at one client frame and reports whether it was handled
-// here (not forwarded).
+// here (not forwarded as it is).
 func (c *conn) inspect(ctx context.Context, data []byte) bool {
 	var msg []json.RawMessage
 	if json.Unmarshal(data, &msg) != nil || len(msg) == 0 {
@@ -540,8 +553,7 @@ func (c *conn) inspect(ctx context.Context, data []byte) bool {
 			if (c.g.cfg.Shed != nil || c.g.cfg.Metered != nil) && !c.track(ctx, sub) {
 				return true
 			}
-			c.meter(sub, metered)
-			return false
+			return c.meter(ctx, sub, metered, msg[2:])
 		}
 		if scope == scopeAll && pubkey == "" && c.g.bulk != nil && c.g.cfg.Bulk.RefuseAnonymousAll {
 			dry := c.g.cfg.Bulk.DryRun
@@ -576,7 +588,7 @@ func (c *conn) inspect(ctx context.Context, data []byte) bool {
 		c.watch[sub] = watched{scope: scope, filters: filtersForLog(msg[2:]), cut: cut}
 		c.setPeek()
 		c.mu.Unlock()
-		c.meter(sub, metered)
+		return c.meter(ctx, sub, metered, msg[2:])
 	case "CLOSE":
 		if json.Unmarshal(msg[1], &sub) == nil {
 			c.mu.Lock()
@@ -675,6 +687,7 @@ func (c *conn) auth(ctx context.Context, raw json.RawMessage) bool {
 	c.g.metrics.reclass(*old, class)
 	c.g.metrics.auth("ok", c.tor)
 	c.send(mustJSON([]any{"OK", ev.ID, true, ""}))
+	c.restoreAll(ctx)
 	return true
 }
 
@@ -816,11 +829,23 @@ func (c *conn) upstreamLoop(ctx context.Context) {
 				}
 			case "EOSE":
 				c.mu.Lock()
-				drop := c.ended[sub]
-				c.settle(sub, true)
+				drop := c.ended[sub] || c.restored(sub)
+				if !drop {
+					c.settle(sub, true)
+				}
 				c.mu.Unlock()
 				if drop || c.eose(ctx, sub, data) {
 					continue
+				}
+				c.mu.Lock()
+				due := c.metered[sub].full != nil && c.free()
+				c.mu.Unlock()
+				if due { // paid or AUTHed since the REQ
+					go func() {
+						c.upMu.Lock()
+						defer c.upMu.Unlock()
+						c.restore(ctx, sub)
+					}()
 				}
 			case "CLOSED":
 				c.mu.Lock()
@@ -868,7 +893,7 @@ func (c *conn) storedEvent(ctx context.Context, sub string, w watched, n int) bo
 		return false
 	}
 	delete(c.watch, sub)
-	delete(c.metered, sub)
+	c.unmeter(sub)
 	c.ended[sub], c.subs[sub] = true, true
 	c.setPeek()
 	c.mu.Unlock()
@@ -907,7 +932,7 @@ func (c *conn) eose(ctx context.Context, sub string, data []byte) bool {
 			c.live[sub] = liveSub{w.scope, "ended"}
 		default:
 			c.ended[sub] = true
-			delete(c.metered, sub)
+			c.unmeter(sub)
 			delete(c.caughtUp, sub)
 		}
 	}

@@ -58,6 +58,7 @@ What's on the dashboard, and why the rest isn't.
 | `read_gate_bulk_bytes_total`, `read_gate_bulk_refused_total`, `read_gate_bulk_budget_bytes` | Bulk row | what crawlers cost, and what the budget refuses. Bulk bytes by class is a pie over the range: each class's bulk share of its own payload is a ratio, so it can't be one |
 | `read_gate_anonymous_all_refused_total` | Bulk refusals | the other refusal read-gate makes |
 | `read_gate_metered_bytes_total`, `read_gate_metered_refused_total`, `read_gate_metered_told_total` | Metered kinds row | what charging withholds, and whether refused clients ask again in a loop |
+| `read_gate_metered_stripped_total`, `read_gate_metered_restored_total` | no | `withheld` bytes already show what stripping misses |
 | `read_gate_metered_sats_total`, `read_gate_metered_payments_total` | Metered kinds row | whether anyone pays, and why payments fail |
 | `read_gate_metered_credit_bytes`, `read_gate_metered_credits` | Credit not used yet | what the relay still owes its customers |
 | `read_gate_metered_events_total`, `read_gate_metered_bytes_per_sat` | no | bytes are what's charged for; the price is a setting, shown on `/metering` |

@@ -139,16 +139,18 @@ func TestMeteredQuiet(t *testing.T) {
 		want(t, "again", cl.read(), "CLOSED", sub, meteredBare)
 	}
 	cl.write([]any{"REQ", "m", mixed})
-	want(t, "mixed, told: no event", cl.read(), "EOSE", "m")
-	want(t, "mixed, told: no live event", cl.read(), "timeout")
+	// Without the metered kind, the fake strfry's events have none.
+	want(t, "mixed, told", cl.read(), "EVENT", "m", "stored")
+	want(t, "mixed, told: eose", cl.read(), "EOSE", "m")
+	want(t, "mixed, told: live", cl.read(), "EVENT", "m", "live")
 
 	// Mixed first: a NOTICE, and the subscription goes on without them.
 	cl = dial(t, srv)
 	cl.write([]any{"REQ", "m", mixed})
 	want(t, "mixed", cl.read(), "NOTICE", terms)
+	want(t, "mixed stored", cl.read(), "EVENT", "m", "stored")
 	want(t, "mixed eose", cl.read(), "EOSE", "m")
-	cl.write([]any{"REQ", "m2", mixed})
-	want(t, "mixed again", cl.read(), "EOSE", "m2")
+	want(t, "mixed live", cl.read(), "EVENT", "m", "live")
 	cl.write([]any{"REQ", "a", only})
 	want(t, "only after mixed", cl.read(), "CLOSED", "a", meteredBare)
 
@@ -187,7 +189,8 @@ func TestMeteredQuiet(t *testing.T) {
 		`read_gate_metered_refused_total{class="anonymous",kind="25050",at="req"} 4`,
 		`read_gate_metered_refused_total{class="stranger",kind="25050",at="req"} 1`,
 		`read_gate_metered_told_total 3`,
-		`read_gate_metered_events_total{class="anonymous",kind="25050",phase="stored",outcome="withheld"} 13`,
+		`read_gate_metered_stripped_total{class="anonymous"} 2`,
+		`read_gate_metered_events_total{class="anonymous",kind="25050",phase="stored",outcome="withheld"} 10`,
 		`read_gate_metered_events_total{class="members",kind="25050",phase="live",outcome="exempt"} 1`,
 	)
 }

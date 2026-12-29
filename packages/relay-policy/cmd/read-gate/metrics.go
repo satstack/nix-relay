@@ -44,6 +44,8 @@ type metrics struct {
 	meterN  map[[4]string]int64 // the same, events
 	meterR  map[[3]string]int64 // class, kind, req|stream
 	told    int64               // connections told how to pay
+	strips  map[string]int64    // class: REQs passed on without their metered kinds
+	unstrip map[string]int64    // class: those given them back
 	pays    map[string]int64    // PAYs with a token, by result
 	sats    int64               // received
 	// outstanding: tokens with credit left, and how much; nil in dry run.
@@ -64,7 +66,7 @@ func newMetrics(dry bool, bulk *BulkConfig, tor *TorConfig, metered *MeteredConf
 		reqs: map[[2]string]int64{}, fires: map[[3]string]int64{}, fireB: map[[3]string]int64{}, auths: map[string]int64{},
 		bulk: bulk, bulkB: map[[2]string]int64{}, bulkR: map[[3]string]int64{}, asked: map[[2]string]int64{},
 		tor: tor, torAuths: map[string]int64{}, torSess: map[string]int64{}, torRef: map[[2]string]int64{},
-		metered: metered, meterB: map[[4]string]int64{}, meterN: map[[4]string]int64{}, meterR: map[[3]string]int64{}, pays: map[string]int64{}, subRef: map[string]int64{},
+		metered: metered, meterB: map[[4]string]int64{}, meterN: map[[4]string]int64{}, meterR: map[[3]string]int64{}, pays: map[string]int64{}, strips: map[string]int64{}, unstrip: map[string]int64{}, subRef: map[string]int64{},
 		shed: shed, shedB: map[[2]string]int64{}, shedN: map[[2]string]int64{}}
 }
 
@@ -160,8 +162,10 @@ func (m *metrics) meterRefused(class, kind, at string) {
 	m.meterR[[3]string{class, kind, at}]++
 	m.mu.Unlock()
 }
-func (m *metrics) subRefused(why string) { m.mu.Lock(); m.subRef[why]++; m.mu.Unlock() }
-func (m *metrics) meterTold()            { m.mu.Lock(); m.told++; m.mu.Unlock() }
+func (m *metrics) subRefused(why string)      { m.mu.Lock(); m.subRef[why]++; m.mu.Unlock() }
+func (m *metrics) meterTold()                 { m.mu.Lock(); m.told++; m.mu.Unlock() }
+func (m *metrics) meterStripped(class string) { m.mu.Lock(); m.strips[class]++; m.mu.Unlock() }
+func (m *metrics) meterRestored(class string) { m.mu.Lock(); m.unstrip[class]++; m.mu.Unlock() }
 
 func (m *metrics) payment(result string) { m.mu.Lock(); m.pays[result]++; m.mu.Unlock() }
 func (m *metrics) received(sats uint64)  { m.mu.Lock(); m.sats += int64(sats); m.mu.Unlock() }
@@ -308,6 +312,14 @@ func (m *metrics) serveMetered(w io.Writer) {
 		fmt.Fprintf(w, "read_gate_metered_refused_total{class=%q,kind=%q,at=%q} %d\n", k[0], k[1], k[2], m.meterR[k])
 	}
 	fmt.Fprintf(w, "# HELP read_gate_metered_told_total Connections told how to pay, which happens once each.\n# TYPE read_gate_metered_told_total counter\nread_gate_metered_told_total %d\n", m.told)
+	fmt.Fprintln(w, "# HELP read_gate_metered_stripped_total REQs passed on to strfry without the metered kinds they named, for want of a tier or credit.\n# TYPE read_gate_metered_stripped_total counter")
+	for _, k := range sortedKeys(m.strips) {
+		fmt.Fprintf(w, "read_gate_metered_stripped_total{class=%q} %d\n", k, m.strips[k])
+	}
+	fmt.Fprintln(w, "# HELP read_gate_metered_restored_total Of those, subscriptions given the kinds back after a payment or an AUTH.\n# TYPE read_gate_metered_restored_total counter")
+	for _, k := range sortedKeys(m.unstrip) {
+		fmt.Fprintf(w, "read_gate_metered_restored_total{class=%q} %d\n", k, m.unstrip[k])
+	}
 	keys := make([][4]string, 0, len(m.meterB))
 	for k := range m.meterB {
 		keys = append(keys, k)
@@ -320,7 +332,7 @@ func (m *metrics) serveMetered(w io.Writer) {
 		}
 		return false
 	})
-	fmt.Fprintln(w, "# HELP read_gate_metered_bytes_total Bytes of metered kinds, by class, kind, phase (stored before EOSE, live after) and outcome: paid, withheld (or would be, in dry run: sent), or exempt (a key in a tier).\n# TYPE read_gate_metered_bytes_total counter")
+	fmt.Fprintln(w, "# HELP read_gate_metered_bytes_total Bytes of metered kinds, by class, kind, phase (stored before EOSE, live after) and outcome: paid, withheld (or would be, in dry run: sent; not counting what strfry was never asked for), or exempt (a key in a tier).\n# TYPE read_gate_metered_bytes_total counter")
 	for _, k := range keys {
 		fmt.Fprintf(w, "read_gate_metered_bytes_total{class=%q,kind=%q,phase=%q,outcome=%q} %d\n", k[0], k[1], k[2], k[3], m.meterB[k])
 	}

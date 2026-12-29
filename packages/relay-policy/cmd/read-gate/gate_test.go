@@ -28,7 +28,8 @@ var (
 // fakeStrfry answers every REQ with a stored event (ten for a sub id
 // starting "many") and EOSE, then a live event 100 ms later, and reports the
 // CLOSE and AUTH frames it receives. A sub id starting "mute" gets no answer,
-// and one starting "shut" a CLOSED.
+// one starting "shut" a CLOSED, and one starting "slow" its EOSE 150 ms after
+// the stored event. A first filter with a limit of 0 gets nothing stored.
 func fakeStrfry(t *testing.T, got chan<- string) *httptest.Server {
 	return fakeStrfryIP(t, got, "192.0.2.1")
 }
@@ -67,9 +68,15 @@ func fakeStrfryIP(t *testing.T, got chan<- string, ips ...string) *httptest.Serv
 				if strings.HasPrefix(sub, "many") {
 					n = 10
 				}
+				if limitZero(msg[2:]) {
+					n = 0
+				}
 				kind := ephemeralKind(msg[2:])
 				for range n {
 					c.Write(ctx, websocket.MessageText, mustJSON([]any{"EVENT", sub, fakeEvent("stored", kind)}))
+				}
+				if n > 0 && strings.HasPrefix(sub, "slow") {
+					time.Sleep(150 * time.Millisecond)
 				}
 				c.Write(ctx, websocket.MessageText, mustJSON([]any{"EOSE", sub}))
 				go func() {
@@ -84,6 +91,13 @@ func fakeStrfryIP(t *testing.T, got chan<- string, ips ...string) *httptest.Serv
 			}
 		}
 	}))
+}
+
+func limitZero(filters []json.RawMessage) bool {
+	var f struct {
+		Limit *int `json:"limit"`
+	}
+	return len(filters) > 0 && json.Unmarshal(filters[0], &f) == nil && f.Limit != nil && *f.Limit == 0
 }
 
 // ephemeralKind is the first kind of 20000 or more that a REQ's first
