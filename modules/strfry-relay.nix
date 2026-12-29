@@ -202,7 +202,7 @@ ${relayRoutes}
   nixRelayLib = ../lib;
 
   spaceReportScript = pkgs.writeText "space-report.ts" (
-    builtins.readFile "${nixRelayLib}/space-report.ts"
+    builtins.readFile (nixRelayLib + "/space-report.ts")
   );
 
   strfrySpaceReport = pkgs.writeShellScriptBin "strfry-space-report" ''
