@@ -1,0 +1,123 @@
+--- a/src/config/schema.ts
++++ b/src/config/schema.ts
+@@ -478,6 +478,34 @@
+   showStats: z.boolean().default(true).describe(
+     "Show the blob count, storage used, and 24h uploads on the landing page.",
+   ),
++  noticeTitle: z.string().default("Notice").describe(
++    "Heading of the notice box on the landing page.",
++  ),
++  notice: z.string().default("").describe(
++    "Plain text shown in a box above the stats, such as who may upload. Blank lines separate paragraphs, and http(s) URLs are linked. Empty hides it.",
++  ),
++  header: z
++    .object({
++      name: z.string().describe("Site name, linked to url."),
++      url: z.string().describe("Where the site name links."),
++      icon: z.string().default("").describe("Icon URL; empty shows the name's initial."),
++      links: z
++        .array(
++          z.object({
++            title: z.string(),
++            url: z.string(),
++            current: z.boolean().default(false).describe("Marks this page's own link."),
++          }),
++        )
++        .default([]),
++    })
++    .optional()
++    .describe(
++      "A header bar above the page linking to a parent site (e.g. the nostr relay this server belongs to). Styled by css: classes bs-stripe, bs-header, bs-header-inner, bs-brand, bs-icon, bs-initial, bs-name, bs-nav, bs-link, bs-current.",
++    ),
++  css: z.string().default("").describe(
++    "CSS added in a <style> element after the stylesheet, to restyle the landing page or style the header. Trusted: it is not escaped.",
++  ),
+ });
+ 
+ const ReportSchema = z.object({
+--- a/src/landing/layout.tsx
++++ b/src/landing/layout.tsx
+@@ -1,7 +1,37 @@
+ import type { Child, FC } from "@hono/hono/jsx";
++import type { Config } from "../config/schema.ts";
+ 
+-export const Layout: FC<{ title: string; children?: Child }> = (
+-  { title, children },
++type Header = NonNullable<Config["landing"]["header"]>;
++
++const SiteHeader: FC<{ header: Header }> = ({ header }) => (
++  <>
++    <div class="bs-stripe"></div>
++    <header class="bs-header">
++      <div class="bs-header-inner">
++        <a href={header.url} class="bs-brand">
++          {header.icon
++            ? <img src={header.icon} alt="" class="bs-icon" />
++            : <span class="bs-icon bs-initial">{Array.from(header.name)[0]?.toUpperCase() ?? "?"}</span>}
++          <span class="bs-name">{header.name}</span>
++        </a>
++        <nav class="bs-nav">
++          {header.links.map((l) => (
++            <a
++              href={l.url}
++              class={l.current ? "bs-link bs-current" : "bs-link"}
++              aria-current={l.current ? "page" : undefined}
++            >
++              {l.title}
++            </a>
++          ))}
++        </nav>
++      </div>
++    </header>
++  </>
++);
++
++export const Layout: FC<{ title: string; landing?: Config["landing"]; children?: Child }> = (
++  { title, landing, children },
+ ) => (
+   <html lang="en">
+     <head>
+@@ -9,8 +39,10 @@
+       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+       <title>{title}</title>
+       <link rel="stylesheet" href="/styles.css" />
++      {landing?.css && <style dangerouslySetInnerHTML={{ __html: landing.css }} />}
+     </head>
+     <body class="bg-gray-950 text-gray-100 min-h-screen antialiased">
++      {landing?.header && <SiteHeader header={landing.header} />}
+       <div class="max-w-3xl mx-auto px-4 py-12 space-y-10">{children}</div>
+     </body>
+   </html>
+--- a/src/landing/page.tsx
++++ b/src/landing/page.tsx
+@@ -11,7 +11,7 @@
+ ) => {
+   const stats = config.landing.showStats ? await db.getStats() : null;
+   return (
+-    <Layout title={config.landing.title}>
++    <Layout title={config.landing.title} landing={config.landing}>
+       <header class="space-y-1">
+         <h1 class="text-4xl font-bold tracking-tight">
+           {config.landing.title}
+@@ -27,6 +27,21 @@
+           blob server
+         </p>
+       </header>
++      {config.landing.notice.trim() && (
++        <section class="bg-gray-900 rounded-xl p-6 border border-gray-800 space-y-2">
++          <h2 class="text-lg font-semibold text-amber-300">
++            {config.landing.noticeTitle}
++          </h2>
++          {config.landing.notice.trim().split(/\n\s*\n/).map((para) => (
++            <p class="text-gray-300">
++              {/* Odd parts are the URLs the split captured. */}
++              {para.split(/(https?:\/\/\S+)/).map((part, i) =>
++                i % 2 ? <a href={part} class="underline hover:text-gray-200">{part}</a> : part
++              )}
++            </p>
++          ))}
++        </section>
++      )}
+       {stats && <StatsBar stats={stats} />}
+       <ServerInfo config={config} rules={rules} />
+       <UploadIsland

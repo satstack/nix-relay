@@ -1,0 +1,235 @@
+diff --git a/src/PrometheusMetrics.h b/src/PrometheusMetrics.h
+index 3ab7e33..dc4e4ee 100644
+--- a/src/PrometheusMetrics.h
++++ b/src/PrometheusMetrics.h
+@@ -75,6 +75,21 @@ public:
+     // Nostr event counters (by kind)
+     LabeledCounter nostrEventsByKind;
+ 
++    // Outcome of each EVENT a client sent: inserted, duplicate, invalid,
++    // blocked (write policy), shadow_rejected, replaced, deleted
++    LabeledCounter nostrEventWrites;
++
++    // NOTICE errors sent, by reason (the fixed text before the first ':')
++    LabeledCounter nostrNoticeErrors;
++
++    // Websocket connections opened and closed, and bytes counted at close
++    Counter connectionsOpened;
++    Counter connectionsClosed;
++    LabeledCounter websocketBytes;
++
++    // HTTP requests (NIP-11, /metrics, web pages)
++    Counter httpRequests;
++
+     // Generate Prometheus text format output
+     std::string render() const {
+         std::ostringstream out;
+@@ -102,6 +117,35 @@ public:
+         for (const auto& [kind, count] : events) {
+             out << "nostr_events_total{kind=\"" << kind << "\"} " << count << "\n";
+         }
++
++        out << "# HELP nostr_event_writes_total Outcome of EVENT messages from clients\n";
++        out << "# TYPE nostr_event_writes_total counter\n";
++        for (const auto& [result, count] : nostrEventWrites.getAll()) {
++            out << "nostr_event_writes_total{result=\"" << result << "\"} " << count << "\n";
++        }
++
++        out << "# HELP nostr_notice_errors_total NOTICE errors sent to clients, by reason\n";
++        out << "# TYPE nostr_notice_errors_total counter\n";
++        for (const auto& [reason, count] : nostrNoticeErrors.getAll()) {
++            out << "nostr_notice_errors_total{reason=\"" << reason << "\"} " << count << "\n";
++        }
++
++        out << "# HELP nostr_connections_opened_total Websocket connections opened\n";
++        out << "# TYPE nostr_connections_opened_total counter\n";
++        out << "nostr_connections_opened_total " << connectionsOpened.get() << "\n";
++        out << "# HELP nostr_connections_closed_total Websocket connections closed\n";
++        out << "# TYPE nostr_connections_closed_total counter\n";
++        out << "nostr_connections_closed_total " << connectionsClosed.get() << "\n";
++
++        out << "# HELP nostr_websocket_bytes_total Websocket bytes of closed connections, by direction and whether before or after compression\n";
++        out << "# TYPE nostr_websocket_bytes_total counter\n";
++        for (const auto& [labels, count] : websocketBytes.getAll()) {
++            out << "nostr_websocket_bytes_total{" << labels << "} " << count << "\n";
++        }
++
++        out << "# HELP nostr_http_requests_total HTTP (non-websocket) requests\n";
++        out << "# TYPE nostr_http_requests_total counter\n";
++        out << "nostr_http_requests_total " << httpRequests.get() << "\n";
+         
+         return out.str();
+     }
+@@ -116,3 +160,4 @@ private:
+ #define PROM_INC_CLIENT_MSG(verb) PrometheusMetrics::getInstance().nostrClientMessages.inc(verb)
+ #define PROM_INC_RELAY_MSG(verb) PrometheusMetrics::getInstance().nostrRelayMessages.inc(verb)
+ #define PROM_INC_EVENT_KIND(kind) PrometheusMetrics::getInstance().nostrEventsByKind.inc(kind)
++#define PROM_INC_EVENT_WRITE(result) PrometheusMetrics::getInstance().nostrEventWrites.inc(result)
+diff --git a/src/apps/relay/RelayIngester.cpp b/src/apps/relay/RelayIngester.cpp
+index e873a21..b75d408 100644
+--- a/src/apps/relay/RelayIngester.cpp
++++ b/src/apps/relay/RelayIngester.cpp
+@@ -34,6 +34,7 @@ void RelayServer::runIngester(ThreadPool<MsgIngester>::Thread &thr) {
+                             } catch (std::exception &e) {
+                                 sendOKResponse(msg->connId, arr[1].is_object() && arr[1].at("id").is_string() ? arr[1].at("id").get_string() : "?",
+                                                false, std::string("invalid: ") + e.what());
++                                PROM_INC_EVENT_WRITE("invalid");
+                                 if (cfg().relay__logging__invalidEvents) LI << "Rejected invalid event: " << e.what();
+                             }
+                         } else if (cmd == "AUTH") {
+@@ -189,7 +190,8 @@ void RelayServer::ingesterProcessEvent(lmdb::txn &txn, RelayServerCtx &rsctx, ui
+         auto existing = lookupEventById(txn, packed.id());
+         if (existing) {
+             auto hexId = to_hex(packed.id());
+-            LI << "[" << connId << "] Duplicate event, skipping: " << hexId;
++            PROM_INC_EVENT_WRITE("duplicate");
++            LD << "[" << connId << "] Duplicate event, skipping: " << hexId;
+             sendOKResponse(connId, hexId, true, "duplicate: have this event");
+             return;
+         }
+diff --git a/src/apps/relay/RelayNegentropy.cpp b/src/apps/relay/RelayNegentropy.cpp
+index c3a0b6f..cb165ee 100644
+--- a/src/apps/relay/RelayNegentropy.cpp
++++ b/src/apps/relay/RelayNegentropy.cpp
+@@ -112,7 +112,7 @@ void RelayServer::runNegentropy(ThreadPool<MsgNegentropy>::Thread &thr) {
+             return;
+         }
+ 
+-        LI << "[" << connId << "] negentropy SEND session=" << subId.sv() << " bytesOut=" << msg.size();
++        LD << "[" << connId << "] negentropy SEND session=" << subId.sv() << " bytesOut=" << msg.size();
+ 
+         PROM_INC_RELAY_MSG("NEG-MSG");
+         sendToConn(connId, tao::json::to_string(tao::json::value::array({
+@@ -144,7 +144,7 @@ void RelayServer::runNegentropy(ThreadPool<MsgNegentropy>::Thread &thr) {
+         auto *view = std::get_if<NegentropyViews::MemoryView>(userView);
+         if (!view) throw herr("bad variant, expected memory view");
+ 
+-        LI << "[" << sub.connId << "] negentropy QUERY matched " << view->levIds.size() << " events in "
++        LD << "[" << sub.connId << "] negentropy QUERY matched " << view->levIds.size() << " events in "
+            << (hoytech::curr_time_us() - view->startTime) << "us";
+ 
+         if (view->levIds.size() > cfg().relay__negentropy__maxSyncEvents) {
+@@ -207,7 +207,7 @@ void RelayServer::runNegentropy(ThreadPool<MsgNegentropy>::Thread &thr) {
+                 queries.removeSub(connId, subId);
+                 views.removeView(connId, subId);
+ 
+-                LI << "[" << connId << "] negentropy NEW session=" << subId.sv() << " bytesIn=" << msg->negPayload.size() << " tree=" << (treeId ? std::to_string(*treeId) : "NONE");
++                LD << "[" << connId << "] negentropy NEW session=" << subId.sv() << " bytesIn=" << msg->negPayload.size() << " tree=" << (treeId ? std::to_string(*treeId) : "NONE");
+ 
+                 if (treeId) {
+                     negentropy::storage::BTreeLMDB storage(txn, negentropyDbi, *treeId);
+@@ -245,7 +245,7 @@ void RelayServer::runNegentropy(ThreadPool<MsgNegentropy>::Thread &thr) {
+                     continue;
+                 }
+ 
+-                LI << "[" << msg->connId << "] negentropy RECV session=" << msg->subId.sv() << " bytesIn=" << msg->negPayload.size();
++                LD << "[" << msg->connId << "] negentropy RECV session=" << msg->subId.sv() << " bytesIn=" << msg->negPayload.size();
+ 
+                 if (auto *view = std::get_if<NegentropyViews::MemoryView>(userView)) {
+                     if (!view->storageVector.sealed) {
+@@ -262,7 +262,7 @@ void RelayServer::runNegentropy(ThreadPool<MsgNegentropy>::Thread &thr) {
+                     handleReconcile(msg->connId, msg->subId, subStorage, msg->negPayload);
+                 }
+             } else if (auto msg = std::get_if<MsgNegentropy::NegClose>(&newMsg.msg)) {
+-                LI << "[" << msg->connId << "] negentropy CLOSE session=" << msg->subId.sv();
++                LD << "[" << msg->connId << "] negentropy CLOSE session=" << msg->subId.sv();
+ 
+                 queries.removeSub(msg->connId, msg->subId);
+                 views.removeView(msg->connId, msg->subId);
+diff --git a/src/apps/relay/RelayServer.h b/src/apps/relay/RelayServer.h
+index d8685ca..6c8b01f 100644
+--- a/src/apps/relay/RelayServer.h
++++ b/src/apps/relay/RelayServer.h
+@@ -248,7 +248,9 @@ struct RelayServer {
+ 
+     void sendNoticeError(uint64_t connId, std::string &&payload) {
+         PROM_INC_RELAY_MSG("NOTICE");
+-        LI << "sending error to [" << connId << "]: " << payload;
++        // Every caller starts the payload with fixed text, so this label stays bounded.
++        PrometheusMetrics::getInstance().nostrNoticeErrors.inc(payload.substr(0, std::min(payload.find(':'), size_t(48))));
++        LD << "sending error to [" << connId << "]: " << payload;
+         auto reply = tao::json::value::array({ "NOTICE", std::string("ERROR: ") + payload });
+         tpWebsocket.dispatch(0, MsgWebsocket{MsgWebsocket::Send{connId, std::move(tao::json::to_string(reply))}});
+         hubTrigger->send();
+diff --git a/src/apps/relay/RelayWebsocket.cpp b/src/apps/relay/RelayWebsocket.cpp
+index 8cf7820..edac114 100644
+--- a/src/apps/relay/RelayWebsocket.cpp
++++ b/src/apps/relay/RelayWebsocket.cpp
+@@ -223,7 +223,8 @@ void RelayServer::runWebsocket(ThreadPool<MsgWebsocket>::Thread &thr) {
+     if (cfg().relay__autoPingSeconds) hubGroup->startAutoPing(cfg().relay__autoPingSeconds * 1'000);
+ 
+     hubGroup->onHttpRequest([&](uWS::HttpResponse *res, uWS::HttpRequest req, char *data, size_t length, size_t remainingBytes){
+-        LI << "HTTP request for [" << req.getUrl().toString() << "]";
++        PrometheusMetrics::getInstance().httpRequests.inc();
++        LD << "HTTP request for [" << req.getUrl().toString() << "]";
+ 
+         std::string host = req.getHeader("host").toString();
+         std::string url = req.getUrl().toString();
+@@ -272,7 +273,8 @@ void RelayServer::runWebsocket(ThreadPool<MsgWebsocket>::Thread &thr) {
+ 
+         bool compEnabled, compSlidingWindow;
+         ws->getCompressionState(compEnabled, compSlidingWindow);
+-        LI << "[" << connId << "] Connect from " << renderIP(c->ipAddr)
++        PrometheusMetrics::getInstance().connectionsOpened.inc();
++        LD << "[" << connId << "] Connect from " << renderIP(c->ipAddr)
+            << " compression=" << (compEnabled ? 'Y' : 'N')
+            << " sliding=" << (compSlidingWindow ? 'Y' : 'N')
+         ;
+@@ -292,7 +294,16 @@ void RelayServer::runWebsocket(ThreadPool<MsgWebsocket>::Thread &thr) {
+         auto upComp = renderPercent(1.0 - (double)c->stats.bytesUpCompressed / c->stats.bytesUp);
+         auto downComp = renderPercent(1.0 - (double)c->stats.bytesDownCompressed / c->stats.bytesDown);
+ 
+-        LI << "[" << connId << "] Disconnect from " << renderIP(c->ipAddr)
++        {
++            auto &m = PrometheusMetrics::getInstance();
++            m.connectionsClosed.inc();
++            m.websocketBytes.inc("direction=\"up\",stage=\"raw\"", c->stats.bytesUp);
++            m.websocketBytes.inc("direction=\"up\",stage=\"compressed\"", c->stats.bytesUpCompressed);
++            m.websocketBytes.inc("direction=\"down\",stage=\"raw\"", c->stats.bytesDown);
++            m.websocketBytes.inc("direction=\"down\",stage=\"compressed\"", c->stats.bytesDownCompressed);
++        }
++
++        LD << "[" << connId << "] Disconnect from " << renderIP(c->ipAddr)
+            << " (" << code << "/" << (message ? std::string_view(message, length) : "-") << ")"
+            << " UP: " << renderSize(c->stats.bytesUp) << " (" << upComp << " compressed)"
+            << " DN: " << renderSize(c->stats.bytesDown) << " (" << downComp << " compressed)"
+diff --git a/src/apps/relay/RelayWriter.cpp b/src/apps/relay/RelayWriter.cpp
+index 61e20b1..80a926f 100644
+--- a/src/apps/relay/RelayWriter.cpp
++++ b/src/apps/relay/RelayWriter.cpp
+@@ -49,7 +49,8 @@ void RelayServer::runWriter(ThreadPool<MsgWriter>::Thread &thr) {
+                     PackedEventView packed(msg->packedStr);
+                     auto eventIdHex = to_hex(packed.id());
+ 
+-                    if (okMsg.size()) LI << "[" << msg->connId << "] write policy blocked event " << eventIdHex << ": " << okMsg;
++                    PROM_INC_EVENT_WRITE(res == PluginEventSifterResult::ShadowReject ? "shadow_rejected" : "blocked");
++                    if (okMsg.size()) LD << "[" << msg->connId << "] write policy blocked event " << eventIdHex << ": " << okMsg;
+ 
+                     sendOKResponse(msg->connId, eventIdHex, res == PluginEventSifterResult::ShadowReject, okMsg);
+                 }
+@@ -90,19 +91,23 @@ void RelayServer::runWriter(ThreadPool<MsgWriter>::Thread &thr) {
+             bool written = false;
+ 
+             if (newEvent.status == EventWriteStatus::Written) {
+-                LI << "Inserted event. id=" << eventIdHex << " levId=" << newEvent.levId;
++                PROM_INC_EVENT_WRITE("inserted");
++                LD << "Inserted event. id=" << eventIdHex << " levId=" << newEvent.levId;
+                 written = true;
+             } else if (newEvent.status == EventWriteStatus::Duplicate) {
++                PROM_INC_EVENT_WRITE("duplicate");
+                 message = "duplicate: have this event";
+                 written = true;
+             } else if (newEvent.status == EventWriteStatus::Replaced) {
++                PROM_INC_EVENT_WRITE("replaced");
+                 message = "replaced: have newer event";
+             } else if (newEvent.status == EventWriteStatus::Deleted) {
++                PROM_INC_EVENT_WRITE("deleted");
+                 message = "deleted: user requested deletion";
+             }
+ 
+             if (newEvent.status != EventWriteStatus::Written) {
+-                LI << "Rejected event. " << message << ", id=" << eventIdHex;
++                LD << "Rejected event. " << message << ", id=" << eventIdHex;
+             }
+ 
+             MsgWriter::AddEvent *addEventMsg = static_cast<MsgWriter::AddEvent*>(newEvent.userData);

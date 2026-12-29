@@ -1,0 +1,176 @@
+/* relay-web styles: built by the Tailwind v4 CLI into static/app.css
+   (packages/relay-web.nix). Sources are named explicitly so the build
+   doesn't depend on git or the working directory. */
+@import "tailwindcss" source(none);
+@source "../templates";
+/* Status chart colours are picked per class in the template
+   (bg-series-{{.Slot}}), so name them for the scanner. */
+@source inline("{bg,stroke}-series-{1,2,3,4,5,6,7,8}");
+
+/* Dark mode follows the `dark` class relay-web sets from the theme cookie,
+   not prefers-color-scheme: the default is the operator's (dark). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The accents come from /assets/theme.css (the host's config), so one build
+   serves every relay. `inline` makes utilities refer to the variables. */
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent2);
+  --color-accent-ink: var(--accent-ink);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
+  --color-series-7: var(--series-7);
+  --color-series-8: var(--series-8);
+}
+
+/* Text in the accent: vivid accents (orange, emerald) are too light to read
+   on a light background, so light mode darkens them; dark mode uses them
+   as they are. Fills and borders keep the plain accent. */
+:root {
+  --accent-ink: color-mix(in oklab, var(--accent) 62%, black);
+}
+.dark {
+  --accent-ink: var(--accent);
+}
+
+/* Categorical colours for read-gate classes on /status, in a fixed order
+   that keeps neighbours apart for colour-blind readers; dark mode has its
+   own steps of the same hues. Each class keeps its slot in every panel. */
+:root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+.dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+}
+
+@layer base {
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  ::selection {
+    @apply bg-accent/30;
+  }
+}
+
+/* /status: write decisions (accepted in grey, so the filtering stands out)
+   and the info tooltips, shown on hover and on keyboard focus, no JS.
+   Hidden ones are display:none, so they don't widen the page. */
+@layer components {
+  .seg-accepted {
+    @apply bg-neutral-300 dark:bg-neutral-500;
+  }
+  .seg-refused {
+    @apply bg-accent;
+  }
+  .seg-dropped {
+    @apply bg-accent-2;
+  }
+  .tip-body {
+    @apply absolute top-full left-0 z-20 mt-2 -ml-2 hidden w-72 max-w-[calc(100vw-2.5rem)] rounded-lg border border-neutral-200 bg-white p-3 text-left text-xs leading-relaxed font-normal tracking-normal text-neutral-600 normal-case shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400;
+  }
+  .tip:hover .tip-body,
+  .tip:focus-within .tip-body {
+    @apply block;
+  }
+  .tip-body strong {
+    @apply mb-1;
+  }
+}
+
+/* Markdown (operator pages, the notice). A small stand-in for the
+   typography plugin, in the site's greys. */
+@layer components {
+  .prose-relay {
+    @apply text-neutral-700 dark:text-neutral-300;
+    line-height: 1.7;
+  }
+  .prose-relay > * + * {
+    @apply mt-4;
+  }
+  .prose-relay h1 {
+    @apply text-3xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-50;
+  }
+  .prose-relay h2 {
+    @apply mt-10 text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100;
+  }
+  .prose-relay h3 {
+    @apply mt-8 font-semibold text-neutral-900 dark:text-neutral-100;
+  }
+  .prose-relay a {
+    @apply text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent;
+  }
+  .prose-relay strong {
+    @apply font-semibold text-neutral-900 dark:text-neutral-100;
+  }
+  .prose-relay ul {
+    @apply list-disc pl-6;
+  }
+  .prose-relay ol {
+    @apply list-decimal pl-6;
+  }
+  .prose-relay li + li {
+    @apply mt-1;
+  }
+  .prose-relay li::marker {
+    @apply text-neutral-400 dark:text-neutral-600;
+  }
+  .prose-relay blockquote {
+    @apply border-l-2 border-accent-2/60 pl-4 text-neutral-600 italic dark:text-neutral-400;
+  }
+  .prose-relay code {
+    @apply rounded bg-neutral-200/70 px-1 py-0.5 font-mono text-[0.875em] dark:bg-neutral-800;
+  }
+  .prose-relay pre {
+    @apply overflow-x-auto rounded-lg border border-neutral-200 bg-neutral-100 p-4 text-sm dark:border-neutral-800 dark:bg-neutral-900;
+  }
+  .prose-relay pre code {
+    @apply bg-transparent p-0;
+  }
+  .prose-relay hr {
+    @apply my-8 border-neutral-200 dark:border-neutral-800;
+  }
+  .prose-relay table {
+    @apply w-full text-left text-sm;
+  }
+  .prose-relay th {
+    @apply border-b border-neutral-300 py-2 pr-4 font-semibold dark:border-neutral-700;
+  }
+  .prose-relay td {
+    @apply border-b border-neutral-200 py-2 pr-4 dark:border-neutral-800;
+  }
+  .prose-relay img {
+    @apply rounded-lg;
+  }
+}
+
+/* A publication's issue: sections are chapter targets, charts fill the
+   column (they are white cards, legible in both modes). */
+@layer components {
+  .prose-issue h2 {
+    @apply scroll-mt-6 border-t border-neutral-200 pt-8 dark:border-neutral-800;
+  }
+  .prose-issue img {
+    @apply w-full border border-neutral-200 dark:border-neutral-800;
+  }
+  .prose-issue li > p {
+    @apply mt-0;
+  }
+}

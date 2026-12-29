@@ -1,0 +1,10 @@
+# frenometer wot v1
+# A sample for dev.sh: the public keys of secret keys 1 to 5.
+# root 79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
+# generated 2026-12-18T19:25:14Z
+pubkey	hop	status	followers	hop1_followers
+79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798	0	active	9	0
+c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5	1	active	5	2
+f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9	2	active	7	3
+e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13	3	inactive	4	0
+2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4	2	leaked	3	1

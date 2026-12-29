@@ -1,0 +1,96 @@
+{{define "content"}}{{with .Body}}
+<section class="mb-10">
+  <h1 class="text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl dark:text-neutral-50">{{.Name}}</h1>
+  {{if .Description}}<p class="mt-3 max-w-2xl text-base text-neutral-600 sm:text-lg dark:text-neutral-400">{{.Description}}</p>{{end}}
+  {{if or .RelayURLs .OnionURLs}}
+  <ul class="mt-6 flex flex-col gap-2">
+    {{range $i, $u := .RelayURLs}}
+    <li class="flex max-w-xl items-center gap-2 rounded-lg border border-neutral-200 bg-white py-1.5 pr-1.5 pl-3 dark:border-neutral-800 dark:bg-neutral-900/60">
+      <span class="size-2 shrink-0 rounded-full {{if eq $i 0}}bg-accent{{else}}bg-neutral-400 dark:bg-neutral-600{{end}}" aria-hidden="true"></span>
+      <code class="min-w-0 flex-1 truncate font-mono text-sm text-neutral-900 dark:text-neutral-100">{{$u}}</code>
+      {{template "copy" $u}}
+    </li>
+    {{end}}
+    {{range .OnionURLs}}
+    <li class="flex max-w-xl items-center gap-2 rounded-lg border border-neutral-200 bg-white py-1.5 pr-1.5 pl-3 dark:border-neutral-800 dark:bg-neutral-900/60">
+      <span class="shrink-0 rounded bg-accent-2/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent-2 uppercase">Tor</span>
+      <code class="min-w-0 flex-1 truncate font-mono text-sm text-neutral-700 dark:text-neutral-300">{{.}}</code>
+      {{template "copy" .}}
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+</section>
+
+{{if .Notice}}
+<aside class="prose-relay mb-10 rounded-lg border border-accent/30 border-l-4 border-l-accent bg-accent/5 px-5 py-4" role="note">
+  {{.Notice}}
+</aside>
+{{end}}
+
+<div class="grid gap-6 md:grid-cols-2">
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="admin-h">
+    <h2 id="admin-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Admin</h2>
+    {{if .Admins}}
+    <ul class="mt-4 flex flex-col gap-4">
+      {{range .Admins}}
+      <li class="flex items-start gap-3">
+        {{if .Profile.Picture}}<img src="{{.Profile.Picture}}" alt="" class="size-11 shrink-0 rounded-full bg-neutral-200 object-cover ring-2 ring-accent/40 dark:bg-neutral-800" loading="lazy" referrerpolicy="no-referrer" data-fallback><span hidden class="grid size-11 shrink-0 place-items-center rounded-full bg-neutral-200 text-neutral-500 ring-2 ring-accent/40 dark:bg-neutral-800">{{if .Profile.Name}}{{initial .Profile.Name}}{{else}}?{{end}}</span>
+        {{else}}<span class="grid size-11 shrink-0 place-items-center rounded-full bg-neutral-200 text-neutral-500 ring-2 ring-accent/40 dark:bg-neutral-800">{{if .Profile.Name}}{{initial .Profile.Name}}{{else}}?{{end}}</span>{{end}}
+        <div class="min-w-0">
+          <div class="font-medium text-neutral-900 dark:text-neutral-100">{{if .Profile.Name}}{{.Profile.Name}}{{else}}Relay admin{{end}}</div>
+          {{if .Profile.NIP05}}<div class="truncate text-sm text-accent-ink">{{.Profile.NIP05}}</div>{{end}}
+          <a href="{{viewer (npub .Pubkey)}}" class="mt-0.5 block truncate font-mono text-xs text-neutral-500 hover:text-accent-ink" title="{{npub .Pubkey}}">{{shortNpub .Pubkey}}</a>
+        </div>
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+    {{if or .Contacts .Lightning}}
+    <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-t border-neutral-200 pt-5 text-sm dark:border-neutral-800">
+      {{range .Contacts}}
+      <dt class="text-neutral-500">{{.Label}}</dt>
+      <dd class="min-w-0 truncate">{{if .URL}}<a href="{{.URL}}" class="text-neutral-900 hover:text-accent-ink dark:text-neutral-100">{{.Value}}</a>{{else}}{{.Value}}{{end}}</dd>
+      {{end}}
+      {{if .Lightning}}
+      <dt class="text-neutral-500">Support</dt>
+      <dd class="flex min-w-0 items-center gap-2"><a href="{{.LightningURL}}" class="truncate text-neutral-900 hover:text-accent-ink dark:text-neutral-100">⚡ {{.Lightning}}</a>{{template "copy" .Lightning}}</dd>
+      {{end}}
+    </dl>
+    {{end}}
+  </section>
+
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="relay-h">
+    <h2 id="relay-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Relay</h2>
+    {{with .Info}}
+    <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+      {{if $.Body.Software}}
+      <dt class="text-neutral-500">Software</dt>
+      <dd class="min-w-0 truncate">{{if $.Body.SoftwareURL}}<a href="{{$.Body.SoftwareURL}}" class="text-neutral-900 hover:text-accent-ink dark:text-neutral-100">{{$.Body.Software}}</a>{{else}}{{$.Body.Software}}{{end}}{{if .Version}} <span class="font-mono text-xs text-neutral-500">{{.Version}}</span>{{end}}</dd>
+      {{end}}
+      {{with $.Body.MaxEventSize}}<dt class="text-neutral-500">Max event</dt><dd>{{bytes .}}</dd>{{end}}
+      {{with .Limitation}}
+      {{if .MaxSubscriptions}}<dt class="text-neutral-500">Subscriptions</dt><dd>{{.MaxSubscriptions}} per connection</dd>{{end}}
+      {{if .MaxLimit}}<dt class="text-neutral-500">Filter limit</dt><dd>{{.MaxLimit}} events</dd>{{end}}
+      {{if .AuthRequired}}<dt class="text-neutral-500">AUTH</dt><dd>required</dd>{{end}}
+      {{end}}
+    </dl>
+    {{if .SupportedNIPs}}
+    <h3 class="mt-6 border-t border-neutral-200 pt-5 text-xs font-semibold tracking-widest text-neutral-500 uppercase dark:border-neutral-800">Supported NIPs</h3>
+    <ul class="mt-3 flex flex-wrap gap-1.5">
+      {{range .SupportedNIPs}}<li><a href="{{nipURL .}}" class="inline-block rounded-md border border-neutral-200 px-2 py-0.5 font-mono text-xs text-neutral-600 transition-colors hover:border-accent hover:text-accent-ink dark:border-neutral-700 dark:text-neutral-400">{{nip .}}</a></li>{{end}}
+    </ul>
+    {{end}}
+    {{else}}
+    <p class="mt-4 text-sm text-neutral-500">Relay details will appear once the relay answers.</p>
+    {{end}}
+  </section>
+</div>
+
+{{if .Apps}}
+<section class="mt-12" aria-labelledby="apps-h">
+  <h2 id="apps-h" class="mb-4 text-xs font-semibold tracking-widest text-neutral-500 uppercase">Apps on this relay</h2>
+  {{template "appgrid" .Apps}}
+</section>
+{{end}}
+{{end}}{{end}}

@@ -1,0 +1,15 @@
+{
+  "snapshotFile": "/var/lib/frenometer/wot.tsv",
+  "allow": {}, "deny": [],
+  "tiers": [
+    {"name": "members", "match": {"hop": 0}, "kinds": ["*"], "maxSize": "256k", "rate": {"perMinute": 120, "burst": 600}, "bytes": {"perMinute": "5M", "burst": "25M"}, "inbox": true},
+    {"name": "members-hop1", "match": {"hop": 1}, "kinds": ["*"], "maxSize": "256k", "rate": {"perMinute": 120, "burst": 600}, "bytes": {"perMinute": "5M", "burst": "25M"}, "inbox": true},
+    {"name": "trusted", "match": {"hop": 2, "status": "active"}, "kinds": ["0-39999"], "maxSize": "256k", "maxBackdate": "30d", "maxPTags": 50, "rate": {"perMinute": 30, "burst": 120}, "bytes": {"perMinute": "2M", "burst": "10M"}, "inbox": true},
+    {"name": "known", "match": {"hop": 2, "status": "inactive"}, "kinds": [0, 1, 3, 5, 6, 7, 16, 1111, 9735, 10000, 10002, 30023], "maxSize": "256k", "maxBackdate": "7d", "maxPTags": 20, "rate": {"perMinute": 10, "burst": 30}, "bytes": {"perMinute": "500k", "burst": "2M"}}
+  ],
+  "maxFuture": "15m", "blockScriptUris": true,
+  "strangers": {"requireAddressed": true, "kinds": [1, 5, 6, 7, 16, 1059, 1111, 9734, 9735], "ownKinds": [0, 10002, 10050], "maxSize": "256k", "maxBackdate": "3d", "maxPTags": 10,
+    "rate": {"perMinute": 6, "burst": 20}, "ratePerIp": {"perMinute": 60, "burst": 120}, "bytes": {"perMinute": "500k", "burst": "2M"}, "bytesPerIp": {"perMinute": "1M", "burst": "4M"}, "duplicateWindow": "1h",
+    "fanout": {"kinds": [1, 1111, 1244], "maxThreads": 6, "window": "1h"}},
+  "ephemeral": {"kinds": ["20000-29999"], "maxSize": "256k", "bytesPerIp": {"perMinute": "8M", "burst": "32M"}, "ratePerIp": {"perMinute": 600, "burst": 1200}, "dryRun": true}
+}

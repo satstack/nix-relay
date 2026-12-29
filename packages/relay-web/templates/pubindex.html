@@ -1,0 +1,28 @@
+{{define "content"}}{{with .Body}}
+<div class="mx-auto max-w-3xl">
+<header class="flex items-start gap-5">
+  {{if .View.Show.Image}}<img src="{{.View.Show.Image}}" alt="" class="size-20 shrink-0 rounded-xl bg-neutral-200 object-cover sm:size-24 dark:bg-neutral-800" referrerpolicy="no-referrer" data-fallback><span hidden></span>{{end}}
+  <div class="min-w-0">
+    <h1 class="text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl dark:text-neutral-50">{{.View.Show.Title}}</h1>
+    {{if .View.Show.Description}}<p class="mt-2 text-neutral-600 dark:text-neutral-400">{{.View.Show.Description}}</p>{{end}}
+    <div class="mt-4">{{template "feedlinks" .Feeds}}</div>
+  </div>
+</header>
+
+{{if .View.Issues}}
+<ol class="mt-10 flex flex-col gap-4">
+  {{range .View.Issues}}
+  <li>
+    <a href="{{.Path}}" class="group block rounded-xl border border-neutral-200 bg-white p-5 transition-colors hover:border-accent/60 dark:border-neutral-800 dark:bg-neutral-900/60 dark:hover:border-accent/60">
+      <p class="flex gap-1.5 text-xs text-neutral-500">{{template "issuemeta" .}}</p>
+      <h2 class="mt-1 text-lg font-semibold tracking-tight text-neutral-900 group-hover:text-accent-ink dark:text-neutral-100">{{.Title}}</h2>
+      {{if .Summary}}<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">{{.Summary}}</p>{{end}}
+    </a>
+  </li>
+  {{end}}
+</ol>
+{{else}}
+<p class="mt-10 text-sm text-neutral-500">{{if .View.Ready}}No issues yet.{{else}}Loading issues from the relay…{{end}}</p>
+{{end}}
+</div>
+{{end}}{{end}}

@@ -1,0 +1,48 @@
+{
+  "listen": "127.0.0.1:8090",
+  "strfry": "https://bitcoiner.social",
+  "siteName": "bitcoiner.social",
+  "relayURLs": ["wss://bitcoiner.social", "wss://nostr.bitcoiner.social"],
+  "theme": { "accent": "#f7931a", "accent2": "#8b5cf6", "defaultMode": "dark" },
+  "admin": {
+    "contact": [{ "label": "Email", "value": "nostr@bitcoiner.social" }],
+    "notice": "Dev server: a sample **notice**. Edit dev.json to change it.",
+    "support": { "lightning": "tips@bitcoiner.social" }
+  },
+  "apps": [
+    { "name": "Blossom", "url": "https://blossom.bitcoiner.social", "description": "Media uploads for members of this relay" }
+  ],
+  "pages": [{ "path": "/about", "title": "About", "file": "dev/about.md" }],
+  "home": "publication:lastweek",
+  "publications": [
+    {
+      "name": "lastweek", "title": "Last Week", "path": "/lastweek", "dPrefix": "last-week-",
+      "author": "npub1k8cy40ulgnlc60w3fjw4xn40lx3an0t29qczxjwy0zh7gh5hqwwsxx73cw",
+      "feed": true, "podcast": true, "categories": ["Technology", "News"]
+    }
+  ],
+  "wot": {
+    "snapshotFile": "dev/wot.tsv",
+    "cadence": "about once a quarter",
+    "write": {
+      "tiers": [
+        { "name": "members", "match": { "hop": 0 } },
+        { "name": "members-hop1", "match": { "hop": 1 } },
+        { "name": "trusted", "match": { "hop": 2, "status": "active" } }
+      ]
+    },
+    "blossom": {
+      "url": "https://blossom.bitcoiner.social",
+      "tiers": [
+        { "name": "hop1", "match": { "hop": 1 } },
+        { "name": "hop2", "match": { "hop": 2, "status": "active" } }
+      ],
+      "limits": [
+        { "name": "hop1", "quota": "5G", "maxSize": 210000000, "types": ["*"] },
+        { "name": "hop2", "quota": "100M", "maxSize": 21000000, "types": ["image/*", "video/*", "audio/*"] }
+      ]
+    }
+  },
+  "metering": { "kinds": [25050, 21421, 29333], "bytesPerSat": 67108864, "mint": "https://mint.minibits.cash/Bitcoin" },
+  "refreshSeconds": 30
+}

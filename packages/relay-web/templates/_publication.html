@@ -1,0 +1,39 @@
+{{/* Partials for publications: the player, the chapter list, issue rows,
+     feed links. Each takes an *Issue (or a list), so $ is that. */}}
+{{define "player"}}{{with .Audio}}
+<div id="listen" class="scroll-mt-6 rounded-xl border border-neutral-200 bg-white p-3 sm:p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
+  <audio controls preload="none" src="{{.URL}}" class="w-full" data-player></audio>
+  <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-neutral-500">
+    <a href="{{.URL}}" class="hover:text-accent-ink">Download MP3{{if .Size}} · {{mb .Size}}{{end}}</a>
+    {{if $.TranscriptURL}}<a href="{{$.TranscriptURL}}" class="hover:text-accent-ink">Transcript</a>{{end}}
+  </p>
+</div>
+{{end}}{{end}}
+
+{{define "chapters"}}{{if .Chapters}}
+<section aria-label="Chapters">
+  <h2 class="mb-2 text-xs font-semibold tracking-widest text-neutral-500 uppercase">Chapters</h2>
+  <ol class="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+    {{range .Chapters}}
+    <li class="flex items-baseline gap-3 py-2">
+      <a href="#listen" data-seek="{{.Start}}" class="w-14 shrink-0 font-mono text-xs text-accent-ink tabular-nums hover:underline" title="Play from {{clock .Start}}">{{clock .Start}}</a>
+      {{if .Anchor}}<a href="{{$.Path}}#{{.Anchor}}" class="min-w-0 text-neutral-800 hover:text-accent-ink dark:text-neutral-200">{{.Title}}</a>{{else}}<span class="min-w-0 text-neutral-600 dark:text-neutral-400">{{.Title}}</span>{{end}}
+    </li>
+    {{end}}
+  </ol>
+</section>
+{{end}}{{end}}
+
+{{define "issuemeta"}}<span>{{date .Published}}</span>{{if .Audio}}{{if .Audio.Duration}}<span aria-hidden="true">·</span><span>{{clock .Audio.Duration}}</span>{{end}}{{end}}{{end}}
+
+{{define "feedlinks"}}{{if .}}
+<ul class="flex flex-wrap gap-2 text-xs">
+  {{range .}}
+  <li class="flex items-center gap-1 rounded-md border border-neutral-200 py-0.5 pr-0.5 pl-2 dark:border-neutral-800">
+    <svg class="size-3.5 text-accent-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+    <a href="{{.Href}}" class="text-neutral-600 hover:text-accent-ink dark:text-neutral-400">{{.Title}}</a>
+    {{template "copy" .Href}}
+  </li>
+  {{end}}
+</ul>
+{{end}}{{end}}

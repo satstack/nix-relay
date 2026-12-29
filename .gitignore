@@ -1,0 +1,7 @@
+.stfolder
+result
+result-*
+
+# Local to this checkout: planning, notes on particular relays, agent instructions.
+/notes/
+/CLAUDE.md

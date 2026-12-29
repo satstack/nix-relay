@@ -1,0 +1,87 @@
+{{define "code"}}<div class="mt-2 flex items-start gap-2"><pre class="min-w-0 flex-1 overflow-x-auto rounded-lg border border-neutral-200 bg-neutral-100 p-3 font-mono text-xs text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200"><code>{{.}}</code></pre>{{template "copy" .}}</div>{{end}}
+{{define "answer"}}<pre class="mt-2 rounded-lg border border-neutral-200 p-3 font-mono text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400 whitespace-pre-wrap [overflow-wrap:anywhere]"><code>{{.}}</code></pre>{{end}}
+
+{{define "content"}}{{with .Body}}
+<section class="mb-8">
+  <h1 class="text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl dark:text-neutral-50">Metering</h1>
+  <p class="mt-3 max-w-2xl text-neutral-600 dark:text-neutral-400">
+    This relay charges for reading a few kinds of events: <strong class="font-semibold text-neutral-900 dark:text-neutral-100">1 sat per {{.Amount}}</strong>, paid ahead with ecash. Publishing them is free, and nothing else here is charged for.
+  </p>
+</section>
+
+<div class="flex max-w-3xl flex-col gap-6">
+<section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="what-h">
+  <h2 id="what-h" class="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">What is metered</h2>
+  <ul class="mt-4 flex flex-col gap-2 text-sm">
+    {{range .Kinds}}<li class="flex items-baseline gap-2.5"><span class="rounded bg-neutral-200/70 px-1.5 py-0.5 font-mono text-xs dark:bg-neutral-800">{{.Label}}</span><span class="text-neutral-700 dark:text-neutral-300">{{.Name}}</span></li>{{end}}
+  </ul>
+  <p class="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+    Apps use these to pass messages between devices, not to publish something people read later. Each one goes out to everyone listening, so sending them costs this relay far more than taking them in. That is why readers pay and writers don't.
+  </p>
+  <p class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+    Keys in this relay's web of trust read them free, once their app has authenticated (NIP-42).{{if .WoT}} <a href="/wot" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">Look up a key</a>.{{end}}
+  </p>
+</section>
+
+<section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="app-h">
+  <h2 id="app-h" class="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">If an app sent you here</h2>
+  <p class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+    It asked this relay for one of these kinds and didn't get it. Few apps can pay a relay yet, so that feature probably won't work here: if the app lets you, choose another relay for it. Notes, follows, messages and everything else on this relay work as before.
+  </p>
+</section>
+
+<section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="pay-h">
+  <h2 id="pay-h" class="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">How to pay</h2>
+  <p class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+    With a <a href="https://cashu.space" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">Cashu</a> token, sent over the same websocket as everything else. There is no account.
+  </p>
+  <ol class="mt-4 flex flex-col gap-5 text-sm text-neutral-600 dark:text-neutral-400">
+    <li>
+      <h3 class="font-medium text-neutral-900 dark:text-neutral-100">1. Get a token</h3>
+      <p class="mt-0.5">In a Cashu wallet, add this mint and send yourself 1 sat or more as a token. It starts with <code class="font-mono text-xs">cashuB</code>. No other mint's tokens are taken.</p>
+      {{template "code" .Mint}}
+    </li>
+    <li>
+      <h3 class="font-medium text-neutral-900 dark:text-neutral-100">2. Send it to the relay</h3>
+      {{template "code" .Pay}}
+      <p class="mt-3">The answer says how many bytes it bought, and how many are left:</p>
+      {{template "answer" .OK}}
+    </li>
+    <li>
+      <h3 class="font-medium text-neutral-900 dark:text-neutral-100">3. Subscribe as usual</h3>
+      <p class="mt-0.5">In a terminal, with <a href="https://github.com/vi/websocat" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">websocat</a>, all of it is:</p>
+      {{template "code" .Example}}
+    </li>
+  </ol>
+</section>
+
+<section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="balance-h">
+  <h2 id="balance-h" class="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Your balance</h2>
+  <ul class="mt-4 flex list-disc flex-col gap-2 pl-5 text-sm text-neutral-600 marker:text-neutral-400 dark:text-neutral-400 dark:marker:text-neutral-600">
+    <li><strong class="font-semibold text-neutral-900 dark:text-neutral-100">The token is your receipt, so keep it.</strong> After a dropped connection, send the same token again and go on with what's left. That works from another device too, and several connections can share one token. Anyone else who has it can use it as well.</li>
+    <li>What counts is the size of the events as the relay sends them, before compression. Events still waiting to be sent when a connection drops aren't charged.</li>
+    <li>When it's used up, these kinds stop until you send another token. One connection can hold several.</li>
+    <li>It doesn't expire for now. If the price changes, it keeps the bytes it bought. There are no refunds.</li>
+    <li>It's good on this relay only. Each relay that charges keeps its own balances.</li>
+    <li>The relay keeps a hash of the token, what's left of it and when it was paid. It doesn't record who paid.</li>
+    <li>The mint is a separate service that backs the token until it is spent here. Keep only small amounts there.</li>
+  </ul>
+</section>
+
+<section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="dev-h">
+  <h2 id="dev-h" class="text-xl font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">For developers</h2>
+  <div class="mt-3 flex flex-col gap-4 text-sm text-neutral-600 dark:text-neutral-400">
+    <p>A subscription to nothing but metered kinds is closed. The first message on a connection links here; after that it's only this, and an app that sees it can stop asking:</p>
+    {{template "answer" .Closed}}
+    <p>A subscription that asks for other kinds too stays open and gets those.</p>
+    <div>
+      <p>Send <code class="font-mono text-xs">["PAY"]</code> for the terms and what the connection has left, in bytes:</p>
+      {{template "answer" .Terms}}
+    </div>
+    <p>A payment that fails gets <code class="font-mono text-xs">["PAY-ERROR", {"code": …, "message": …}]</code>. On <code class="font-mono text-xs">payment-outcome-unknown</code>, or no answer at all, send the same token again: it is never charged twice.</p>
+    <p>The terms and error codes follow <a href="https://github.com/OpenTollGate/tollgate" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">TollGate</a>, which sells network access the same way. Libraries that make tokens: <a href="https://github.com/cashubtc/cashu-ts" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">cashu-ts</a> and <a href="https://github.com/cashubtc/cdk" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">CDK</a>.</p>
+  </div>
+</section>
+</div>
+{{if .Policies}}<p class="mt-6 text-sm"><a href="/policies#reads" class="text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">The other limits on reading</a></p>{{end}}
+{{end}}{{end}}

@@ -1,0 +1,113 @@
+diff -ru a/src/apps/dbutils/cmd_export.cpp b/src/apps/dbutils/cmd_export.cpp
+--- a/src/apps/dbutils/cmd_export.cpp
++++ b/src/apps/dbutils/cmd_export.cpp
+@@ -10,6 +10,7 @@
+ R"(
+     Usage:
+       export [--since=<since>] [--until=<until>] [--reverse] [--fried]
++      export --after-lev-id=<lev-id> [--fried]
+ )";
+ 
+ 
+@@ -30,18 +31,56 @@
+ 
+     if (dbVersion == 0) throw herr("migration from DB version 0 not supported by this version of strfry");
+ 
++    std::string o;
++
++    auto emit = [&](uint64_t levId, std::string_view json) {
++        if (fried) {
++            auto ev = lookupEventByLevId(txn, levId);
++
++            o.clear();
++            o.reserve(json.size() + ev.buf.size() * 2 + 100);
++            o = json;
++            o.resize(o.size() - 1);
++            o += ",\"fried\":\"";
++            o += to_hex(ev.buf);
++            o += "\"}\n";
++
++            std::cout << o;
++        } else {
++            std::cout << json << "\n";
++        }
++    };
++
+     if (fried) {
+         if (std::endian::native != std::endian::little) throw herr("--fried currently only supported on little-endian CPUs"); // FIXME
+         if (dbVersion < 3) throw herr("can't export old DB version with --fried: please downgrade to 0.9.7");
+     }
+ 
++    // Events stored after levId N, in storage order: what a copy taken when
++    // levId N was the newest is missing (live compaction catch-up). The last
++    // levId exported goes to stderr, for the next round's --after-lev-id.
++    if (args["--after-lev-id"]) {
++        uint64_t afterLevId = args["--after-lev-id"].asLong();
++        uint64_t lastLevId = afterLevId;
++
++        exitOnSigPipe();
++
++        env.foreach_Event(txn, [&](auto &ev){
++            lastLevId = ev.primaryKeyId;
++            emit(ev.primaryKeyId, getEventJson(txn, decomp, ev.primaryKeyId));
++            return true;
++        }, false, afterLevId + 1);
++
++        std::cout.flush();
++        std::cerr << "lastLevId " << lastLevId << std::endl;
++        return;
++    }
++
+     uint64_t start = reverse ? until : since;
+     uint64_t startDup = reverse ? MAX_U64 : 0;
+ 
+     exitOnSigPipe();
+ 
+-    std::string o;
+-
+     env.generic_foreachFull(txn, env.dbi_Event__created_at, lmdb::to_sv<uint64_t>(start), lmdb::to_sv<uint64_t>(startDup), [&](auto k, auto v) {
+         if (reverse) {
+             if (lmdb::from_sv<uint64_t>(k) < since) return false;
+@@ -50,23 +89,7 @@
+         }
+ 
+         auto levId = lmdb::from_sv<uint64_t>(v);
+-        std::string_view json = getEventJson(txn, decomp, levId);
+-
+-        if (fried) {
+-            auto ev = lookupEventByLevId(txn, levId);
+-
+-            o.clear();
+-            o.reserve(json.size() + ev.buf.size() * 2 + 100);
+-            o = json;
+-            o.resize(o.size() - 1);
+-            o += ",\"fried\":\"";
+-            o += to_hex(ev.buf);
+-            o += "\"}\n";
+-
+-            std::cout << o;
+-        } else {
+-            std::cout << json << "\n";
+-        }
++        emit(levId, getEventJson(txn, decomp, levId));
+ 
+         return true;
+     }, reverse);
+diff -ru a/src/apps/dbutils/cmd_info.cpp b/src/apps/dbutils/cmd_info.cpp
+--- a/src/apps/dbutils/cmd_info.cpp
++++ b/src/apps/dbutils/cmd_info.cpp
+@@ -3,6 +3,8 @@
+ #include <docopt.h>
+ #include "golpe.h"
+ 
++#include "events.h"
++
+ 
+ static const char USAGE[] =
+ R"(
+@@ -17,4 +19,5 @@
+     auto txn = env.txn_ro();
+ 
+     std::cout << "DB version: " << getDBVersion(txn) << "\n";
++    std::cout << "Most recent levId: " << getMostRecentLevId(txn) << "\n";
+ }

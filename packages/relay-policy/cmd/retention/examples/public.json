@@ -1,0 +1,18 @@
+{
+  "budget": "3G",
+  "ratio": 2.6,
+  "batchSize": 1000,
+  "batchPause": "2s",
+  "classes": [
+    {"name": "nip69", "kinds": [38383], "rule": "nip69"},
+    {"name": "directory", "who": ["members", "members-hop1", "trusted", "known", "untiered"], "kinds": [0, 3, 10002, 10050, 13194], "floor": "forever", "priority": 100},
+    {"name": "members", "who": ["members", "members-hop1"], "floor": "365d", "priority": 90},
+    {"name": "trusted", "who": ["trusted"], "floor": "90d", "priority": 80},
+    {"name": "known", "who": ["known"], "cap": "365d", "priority": 60},
+    {"name": "untiered", "who": ["untiered"], "cap": "90d", "priority": 40},
+    {"name": "stranger-directory", "who": ["stranger"], "kinds": [0, 3, 10002, 10050, 13194], "cap": "365d", "priority": 30},
+    {"name": "stranger-machine", "who": ["stranger"], "kinds": [7368, "5000-5999", "6000-6999", 30078], "cap": "1d", "priority": 10},
+    {"name": "stranger-wraps", "who": ["stranger"], "kinds": [1059], "cap": "14d", "priority": 0},
+    {"name": "strangers", "cap": "7d", "priority": 20}
+  ]
+}

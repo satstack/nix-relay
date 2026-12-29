@@ -1,0 +1,174 @@
+{{define "card-h"}}<h2 class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">{{.}}</h2>{{end}}
+
+{{define "yaxis"}}<div class="relative w-12 shrink-0 text-right text-[11px] text-neutral-500 tabular-nums" aria-hidden="true">
+  {{range .}}<span class="absolute right-0 -translate-y-1/2 ct-{{.Pos}}">{{.Label}}</span>{{end}}
+</div>{{end}}
+
+{{define "grid"}}<div class="absolute inset-x-0 top-0 border-t border-neutral-200 dark:border-neutral-800"></div><div class="absolute inset-x-0 top-1/2 border-t border-neutral-200 dark:border-neutral-800"></div><div class="absolute inset-x-0 bottom-0 border-t border-neutral-300 dark:border-neutral-700"></div>{{end}}
+
+{{define "columns"}}
+<div class="mt-5 flex h-36 gap-2">
+  {{template "yaxis" .YTicks}}
+  <div class="relative flex-1">
+    {{template "grid"}}
+    <ol class="absolute inset-0 flex items-end gap-0.5">
+      {{range .Cols}}<li class="group flex h-full flex-1 items-end justify-center" title="{{.Title}}" tabindex="0" aria-label="{{.Title}}">
+        <span class="w-full max-w-6 rounded-t-[4px] bg-accent transition-opacity group-hover:opacity-75 group-focus:opacity-75 ch-{{.Height}}"></span>
+      </li>{{end}}
+    </ol>
+  </div>
+</div>
+{{with .Cols}}<div class="mt-1.5 ml-14 flex justify-between text-[11px] text-neutral-500" aria-hidden="true"><span>{{(index . 0).Label}}</span><span>{{(index . (last .)).Label}}</span></div>{{end}}
+{{end}}
+
+{{define "content"}}{{with .Body}}
+<section class="mb-8">
+  <h1 class="text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl dark:text-neutral-50">Status</h1>
+  <p class="mt-3 max-w-2xl text-neutral-600 dark:text-neutral-400">
+    How this relay is used{{if .Ready}}: the last 7 days, up to <time datetime="{{iso .Until}}">{{utc .Until}}</time>{{end}}.
+    The figures run an hour behind and refresh every few minutes.
+  </p>
+</section>
+
+{{if not .Ready}}
+<p class="rounded-xl border border-neutral-200 bg-white p-6 text-sm text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">The figures will appear here in a minute or two, once the relay's metrics have been read.</p>
+{{else}}
+
+{{if or .Kinds .Connections}}
+<div class="grid gap-6 lg:grid-cols-2">
+  {{with .Kinds}}
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="kinds-h">
+    <div class="flex items-center gap-1.5"><h2 id="kinds-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Kind mix</h2>{{template "info" (tip "kinds" "Kind mix" "Each nostr event has a kind: 1 is a note, 7 a reaction, 0 a profile, and so on. The bars show the ten kinds this relay stored the most of; the percentage is each one's share of everything stored.")}}</div>
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{{.Total}} events stored, top 10 kinds</p>
+    <ol class="mt-5 flex flex-col gap-3">
+      {{range .Rows}}
+      <li title="{{.Display}} events">
+        <div class="flex items-baseline gap-2 text-sm">
+          <span class="min-w-0 truncate text-neutral-900 dark:text-neutral-100">{{.Label}}</span>
+          <span class="shrink-0 font-mono text-xs text-neutral-500">{{.Sub}}</span>
+          <span class="ml-auto shrink-0 text-neutral-600 tabular-nums dark:text-neutral-400">{{.Share}}</span>
+        </div>
+        <div class="mt-1 h-2"><div class="h-2 rounded-r-[4px] bg-accent cw-{{.Width}}"></div></div>
+      </li>
+      {{end}}
+      {{with .Other}}
+      <li title="{{.Display}} events">
+        <div class="flex items-baseline gap-2 text-sm">
+          <span class="min-w-0 truncate text-neutral-500">{{.Label}}</span>
+          <span class="ml-auto shrink-0 text-neutral-500 tabular-nums">{{.Share}}</span>
+        </div>
+        <div class="mt-1 h-2"><div class="h-2 rounded-r-[4px] bg-neutral-300 dark:bg-neutral-700 cw-{{.Width}}"></div></div>
+      </li>
+      {{end}}
+    </ol>
+  </section>
+  {{end}}
+
+  {{with .Connections}}
+  <section class="flex flex-col rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="conn-h">
+    <div class="flex items-center gap-1.5"><h2 id="conn-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Authenticated connections</h2>{{template "info" (tip "conn" "Authenticated connections" "Open connections whose client has signed in with a key (NIP-42 AUTH), hour by hour, by whether that key is in this relay's web of trust and in which tier. Connections that haven't authenticated aren't shown.")}}</div>
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Open connections by class, hourly</p>
+    <ul class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {{range .Series}}<li class="flex items-center gap-1.5" title="{{.Desc}}"><span class="h-0.5 w-3.5 rounded-full bg-series-{{.Slot}}" aria-hidden="true"></span><span class="text-neutral-700 dark:text-neutral-300">{{.Name}}</span>{{if .Last}}<span class="font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">{{.Last}}</span>{{end}}</li>{{end}}
+    </ul>
+    <div class="mt-4 flex min-h-44 flex-1 gap-2">
+      {{template "yaxis" .YTicks}}
+      <div class="relative flex-1">
+        {{template "grid"}}
+        <svg class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Authenticated connections by class over the last 7 days; hover a column for its figures">
+          {{range .Series}}<path d="{{.Path}}" fill="none" class="stroke-series-{{.Slot}}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>{{end}}
+          {{range .Columns}}<rect x="{{.X}}" y="0" width="{{.W}}" height="100" class="fill-transparent hover:fill-neutral-500/10"><title>{{.Title}}</title></rect>{{end}}
+        </svg>
+        {{range .Series}}{{if .Last}}<span class="pointer-events-none absolute right-0 size-2.5 translate-x-1/2 -translate-y-1/2 rounded-full bg-series-{{.Slot}} ring-2 ring-white dark:ring-neutral-900 ct-{{.LastTop}}" aria-hidden="true"></span>{{end}}{{end}}
+      </div>
+    </div>
+    <div class="relative mt-1.5 ml-14 h-4 text-[11px] text-neutral-500" aria-hidden="true">
+      {{range .XTicks}}<span class="absolute -translate-x-1/2 whitespace-nowrap cl-{{.Pos}}">{{.Label}}</span>{{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{with .Decisions}}
+<section class="mt-6 rounded-xl border border-neutral-200 bg-white p-6 sm:p-8 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="dec-h">
+  <div class="flex items-center gap-1.5"><h2 id="dec-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Write decisions</h2>{{template "info" (tip "dec" "Write decisions" "Every event a client sends goes through this relay's write policy before it's stored. Keys in the web of trust (people followed by this relay's community) get generous limits; most of the filtering is of keys outside it. Hover over or focus the info buttons to see what each rule does.")}}</div>
+  <p class="mt-1 max-w-3xl text-neutral-600 dark:text-neutral-400">What happened to the <strong class="font-semibold text-neutral-900 dark:text-neutral-100">{{.Total}}</strong> events clients sent to this relay in the last 7 days.</p>
+  {{if .DryRun}}<p class="mt-3 max-w-3xl rounded-lg border border-accent/30 bg-accent/5 px-4 py-2.5 text-sm">The write policy is in a trial run: it counts what its rules would refuse, but accepts everything.</p>{{end}}
+
+  <div class="mt-6 flex h-7 gap-0.5" role="img" aria-label="{{range $i, $s := .Segments}}{{if $i}}, {{end}}{{$s.Name}} {{$s.Share}}{{end}}">
+    {{range .Segments}}<div class="flex min-w-0 items-center overflow-hidden rounded-[4px] px-2 text-xs font-semibold text-neutral-950 tabular-nums seg-{{.Key}} cw-{{.Width}}" title="{{.Name}}: {{.Display}} ({{.Share}})">{{if ge .Width 16}}{{.Share}}{{end}}</div>{{end}}
+  </div>
+  <ul class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+    {{range .Segments}}<li class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] seg-{{.Key}}" aria-hidden="true"></span><span class="text-neutral-700 dark:text-neutral-300">{{.Name}}</span><span class="font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">{{.Display}}</span>{{template "info" (tip (print "seg-" .Key) .Name .Desc)}}</li>{{end}}
+  </ul>
+
+  {{if .Refused}}
+  <h3 class="mt-8 border-t border-neutral-200 pt-6 text-sm font-semibold text-neutral-900 dark:border-neutral-800 dark:text-neutral-100">Refused or dropped, by rule</h3>
+  <p class="mt-1 text-sm text-neutral-500">Percentages are of every event sent.</p>
+  <ol class="mt-4 grid grid-cols-[minmax(0,auto)_minmax(4rem,1fr)_auto_auto] items-center gap-x-4 gap-y-2.5 text-sm">
+    {{range .Refused}}
+    <li class="contents">
+      <span class="flex min-w-0 items-center gap-1">{{$title := .Title}}{{with ruleURL .Key}}<a href="{{.}}" class="truncate text-neutral-900 underline decoration-neutral-400/50 underline-offset-2 hover:text-accent-ink dark:text-neutral-100">{{$title}}</a>{{else}}<span class="truncate text-neutral-900 dark:text-neutral-100">{{.Title}}</span>{{end}}{{template "info" (tip (print "r-" .Key) .Title .Desc)}}</span>
+      <span class="h-2.5"><span class="block h-2.5 rounded-r-[4px] bg-accent cw-{{.Width}}"></span></span>
+      <span class="text-right font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">{{.Display}}</span>
+      <span class="w-12 text-right text-neutral-500 tabular-nums">{{.Share}}</span>
+    </li>
+    {{end}}
+  </ol>
+  {{end}}
+
+  {{if .Measured}}
+  <div class="mt-8 border-t border-neutral-200 pt-6 dark:border-neutral-800">
+    <div class="flex items-center gap-1.5"><h3 class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">Measured, not enforced</h3>{{template "info" (tip "measured" "Measured, not enforced" "Rules on trial: the policy counts the events they would refuse but accepts them, to see what a limit would catch before turning it on. These events are counted as accepted above.")}}</div>
+    <p class="mt-1 text-sm text-neutral-500">Counted as accepted above.</p>
+    <ol class="mt-4 grid max-w-md grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-2.5 text-sm">
+      {{range .Measured}}
+      <li class="contents">
+        <span class="flex min-w-0 items-center gap-1"><span class="truncate text-neutral-700 dark:text-neutral-300">{{.Title}}</span>{{template "info" (tip (print "m-" .Key) .Title .Desc)}}</span>
+        <span class="text-right text-neutral-700 tabular-nums dark:text-neutral-300">{{.Display}}</span>
+        <span class="w-12 text-right text-neutral-500 tabular-nums">{{.Share}}</span>
+      </li>
+      {{end}}
+    </ol>
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+{{if or .Events .Served .Bulk}}
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
+  {{with .Events}}
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="ev-h">
+    <h2 id="ev-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Events stored per day</h2>
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{{.Total}} in 14 days, busiest day {{.Peak}}</p>
+    {{template "columns" .}}
+  </section>
+  {{end}}
+
+  {{with .Served}}
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="sv-h">
+    <div class="flex items-center gap-1.5"><h2 id="sv-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Data served per day</h2>{{template "info" (tip "served" "Data served" "Events and other messages sent to clients, measured before websocket compression, so the bytes on the wire are fewer.")}}</div>
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{{.Total}} in 14 days, busiest day {{.Peak}}</p>
+    {{template "columns" .}}
+  </section>
+  {{end}}
+
+  {{with .Bulk}}
+  <section class="rounded-xl border border-neutral-200 bg-white p-6 dark:border-neutral-800 dark:bg-neutral-900/60" aria-labelledby="bulk-h">
+    <div class="flex items-center gap-1.5"><h2 id="bulk-h" class="text-xs font-semibold tracking-widest text-neutral-500 uppercase">Bulk reads by class</h2>{{template "info" (tip "bulk" "Bulk reads" "Stored events sent to requests that name no author, event or tag: \"everything since…\". That's how crawlers and archivers read a relay. Read limits apply to bulk reads outside the web of trust.")}}</div>
+    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{{.Total}} in 7 days{{if .Share}}, {{.Share}} of all data served{{end}}</p>
+    <div class="mt-5 flex h-7 gap-0.5" role="img" aria-label="{{range $i, $s := .Segments}}{{if $i}}, {{end}}{{$s.Name}} {{$s.Share}}{{end}}">
+      {{range .Segments}}<div class="flex min-w-0 items-center overflow-hidden rounded-[4px] px-2 text-xs font-semibold tabular-nums bg-series-{{.Slot}} {{if or (eq .Slot 1) (eq .Slot 6) (eq .Slot 7)}}text-white{{else}}text-neutral-950{{end}} cw-{{.Width}}" title="{{.Name}}: {{.Display}} ({{.Share}})">{{if ge .Width 30}}{{.Share}}{{end}}</div>{{end}}
+    </div>
+    <ul class="mt-4 flex flex-col gap-2 text-sm">
+      {{range .Segments}}<li class="flex items-center gap-2" title="{{.Desc}}"><span class="size-2.5 shrink-0 rounded-[3px] bg-series-{{.Slot}}" aria-hidden="true"></span><span class="min-w-0 truncate text-neutral-700 dark:text-neutral-300">{{.Name}}</span><span class="ml-auto font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">{{.Display}}</span><span class="w-12 text-right text-neutral-500 tabular-nums">{{.Share}}</span></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{if .Failed}}<p class="mt-6 text-xs text-neutral-500">Some figures couldn't be refreshed just now; they're from an earlier reading.</p>{{end}}
+{{end}}
+{{end}}{{end}}
