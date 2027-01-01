@@ -3,18 +3,16 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Blossom blob server: package + NixOS module (services.blossom-server).
     # Don't make its nixpkgs follow ours: its bundle hashes only match the Deno
-    # version in its own lock.
-    blossom-server.url = "github:hzrd149/blossom-server/v6.5.0";
+    # version in its own lock. What the server runs on is overridden below.
+    blossom-server.url = "github:hzrd149/blossom-server?ref=refs/tags/v6.5.2";
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      nixpkgs-unstable,
       blossom-server,
       ...
     }:
@@ -29,16 +27,36 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          pkgsUnstable = nixpkgs-unstable.legacyPackages.${system};
+          deno = pkgs.callPackage ./packages/deno.nix { };
         in
         {
           strfry = strfryFor pkgs;
-          deno = pkgsUnstable.deno;
+          inherit deno;
           # landing.notice, .header and .css: who may upload, the relay's header bar
           # (docs/blossom.md, "Landing page").
-          blossom-server = blossom-server.packages.${system}.blossom-server.overrideAttrs (old: {
-            patches = (old.patches or [ ]) ++ [ ./packages/blossom-server/landing.patch ];
-          });
+          # Deno and ffmpeg handle what strangers send, so they don't come from
+          # upstream's older nixpkgs; only the browser bundles are built with it.
+          blossom-server =
+            (blossom-server.packages.${system}.blossom-server.override {
+              inherit deno;
+              denoDepsHash = "sha256-tBW9+6BfA1A0ZYwbdYsLJwx8jbNf7TjZnS4eAORTnxk=";
+              runtimeInputs = [ pkgs.ffmpeg ];
+            }).overrideAttrs
+              (old: {
+                patches = (old.patches or [ ]) ++ [ ./packages/blossom-server/landing.patch ];
+                # Without sharp the server starts, but can't process images.
+                doInstallCheck = true;
+                installCheckPhase = ''
+                  runHook preInstallCheck
+                  (
+                    cd "$out/share/blossom-server"
+                    HOME=$TMPDIR DENO_DIR=$TMPDIR/deno ${deno}/bin/deno eval \
+                      --cached-only --frozen --vendor --node-modules-dir=auto \
+                      'const { default: sharp } = await import("sharp"); console.log("sharp", sharp.versions.sharp);'
+                  )
+                  runHook postInstallCheck
+                '';
+              });
           relay-policy = pkgs.callPackage ./packages/relay-policy.nix { blossomServerSrc = blossom-server; };
           relay-web = pkgs.callPackage ./packages/relay-web.nix { };
         };
